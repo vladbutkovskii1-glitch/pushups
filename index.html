@@ -154,6 +154,8 @@ button.btn:disabled{opacity:.35}
 .mday .dot{width:9px;height:9px;border-radius:50%;margin:4px auto 0;background:var(--line)}
 .mday .mz{width:18px;height:4px;margin:5px auto 0;background:var(--line)}
 .mday .mz.on{background:var(--green)}
+.mday .vz{width:18px;height:4px;margin:3px auto 0;background:var(--line)}
+.mday .vz.on{background:var(--blue)}
 .mbtns{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:9px}
 .mbtn{background:var(--panel);border:1px solid var(--line);padding:10px 2px;text-align:center;
   cursor:pointer;font-size:11px;font-weight:700;letter-spacing:.02em;line-height:1.25}
@@ -331,6 +333,13 @@ function exBy(k){ for(var i=0;i<EX.length;i++) if(EX[i].key===k) return EX[i]; r
    раскладка заморожена в логе.                                           */
 function exOn(k){ return !(S && S.exOff && S.exOff[k]); }
 function exOnList(){ return EX.filter(function(e){ return exOn(e.key); }); }
+
+/* Щадящий режим для вен (варикоз, хроническая венозная недостаточность).
+   Личная настройка: хранится в данных этого телефона, по умолчанию выключена.
+   Убирает из программы долгую статику — стульчик у стены, полую позицию,
+   боковую планку, замер планки, долгий присед в зарядке — и меняет их на
+   динамику. Добавляет в карточку дня ежедневный комплекс для вен.        */
+function veinsOn(){ return !!(S && S.veins); }
 
 /* Строки к ступеням объёма — по номеру ступени, а не по упражнению,
    чтобы добавление упражнения не требовало писать новый текст. */
@@ -527,6 +536,8 @@ var QUOTES = [
        morning:{ "ГГГГ-ММ-ДД": 1 },       // дни, когда сделана утренняя зарядка
        // log[id].swap = { pull|push|squat|extra|measure: "sub" | "skip" } — замена или пропуск упражнения
        exOff:{ pull:true },               // упражнения, выключенные из программы
+       veins:bool,                        // щадящий режим для вен — только на этом телефоне
+       vein:{ "ГГГГ-ММ-ДД": 1 },          // дни, когда сделан комплекс для вен
        prices:{ ключ_продукта: грн },     // свои цены из списка покупок: за кг, за литр, яйца — за десяток
        awards:{ "идентификатор": "ГГГГ-ММ-ДД" },
        pending:[ идентификаторы знаков, которые ещё не показаны ],
@@ -547,7 +558,7 @@ function blank(){
   return {v:SCHEMA, start:CFG.start,
           cycles:[{pull:null, push:null, squat:null}],
           log:{}, mood:{}, body:{h:CFG.body.h, age:CFG.body.age, act:CFG.body.act, w:{}},
-          food:{adj:0, date:null}, prices:{}, morning:{}, exOff:{},
+          food:{adj:0, date:null}, prices:{}, morning:{}, exOff:{}, veins:false, vein:{},
           awards:{}, pending:[], seen:[], rest:null, view:null};
 }
 function save(){ mem=S; if(QUIET) return;
@@ -646,6 +657,8 @@ function bootState(){
   if(!S.prices) S.prices = {};
   if(!S.morning) S.morning = {};
   if(!S.exOff)  S.exOff  = {};
+  if(S.veins===undefined) S.veins = false;
+  if(!S.vein)   S.vein   = {};
   rollCycles();
   save();
 }
@@ -865,8 +878,13 @@ function squatPlan(x){
       for(i=0;i<nb;i++) a.push(R(rb+" мост", rb, SPR.bridge, {small:true, aux:true, g:"bridge", ra:45}));
     }
 
-    var sc = dl ? 25 : Math.min(60, 30 + 5*(w-1) + 5*step);
-    for(i=0;i<2;i++) a.push(H(sc+" сек", sc, {aux:true, g:"wall", ra:45}));
+    if(veinsOn()){
+      var cr = dl ? 15 : Math.min(30, 20 + 2*(w-1) + 2*step);
+      for(i=0;i<2;i++) a.push(R(cr+" носки", cr, 1.5, {small:true, aux:true, g:"calf", ra:45}));
+    } else {
+      var sc = dl ? 25 : Math.min(60, 30 + 5*(w-1) + 5*step);
+      for(i=0;i<2;i++) a.push(H(sc+" сек", sc, {aux:true, g:"wall", ra:45}));
+    }
 
     var extra = capped ? " Повторения дошли до потолка — дальше усложняй только весом: рюкзак 5–8 кг, потом 10–12. Глубину и количество не увеличивай."
               : step>=3 ? " Ты уже несколько циклов на этом — надень рюкзак 5–8 кг, но глубину не увеличивай."
@@ -875,7 +893,9 @@ function squatPlan(x){
       ? "<b>Мостик на одной ноге</b> — лёжа на спине, одна нога согнута и стоит на полу, вторая вытянута; поднимаешь таз, не давая ему перекоситься. Число — на каждую ногу. Если таз заваливается или тянет поясницу — вернись на две ноги и делай 15. Слабые колени почти всегда идут в паре со слабыми ягодицами, поэтому это здесь не для галочки."
       : "<b>Ягодичный мостик</b> — лёжа на спине, поднимаешь таз, колени не нагружаются вообще; слабые колени почти всегда идут в паре со слабыми ягодицами, поэтому это здесь не для галочки.";
     return {sets:a, rest:75,
-      tip:"Три упражнения подряд. <b>Темповые приседания</b> — 4 секунды вниз, 2 секунды пауза, вверх мощно; вес держи на всей стопе, колени разводи наружу по линии носков. "+bridgeTip+" <b>Стульчик у стены</b> — спина к стене, бёдра параллельно полу, держишь время; статика укрепляет сухожилия колена без движения в суставе."+extra};
+      tip:"Три упражнения подряд. <b>Темповые приседания</b> — 4 секунды вниз, 2 секунды пауза, вверх мощно; вес держи на всей стопе, колени разводи наружу по линии носков. "+bridgeTip+(veinsOn()
+        ? " <b>Подъёмы на носки</b> — держась за стену, ритмично вверх-вниз, наверху без задержки. Икроножная мышца — главный насос, который гонит кровь из ног вверх; здесь она заменяет стульчик у стены, потому что долгая статика ног тебе противопоказана."
+        : " <b>Стульчик у стены</b> — спина к стене, бёдра параллельно полу, держишь время; статика укрепляет сухожилия колена без движения в суставе.")+extra};
   }
   if(m==="B"){
     var n2 = dl ? 3 : (M>40?4:5);
@@ -931,6 +951,13 @@ function extraPlan(w,k,c,T){
   var dl=(w===CFG.cycleWeeks), step=Math.min(c||0,4), a=[], i;
   var plank = (T && T.plank!=null) ? T.plank : null;
 
+  if(k==="A" && veinsOn()){
+    var nd=dl?2:3, rd=dl?6:Math.min(12, 6+2*(w-1)+step);
+    for(i=0;i<nd;i++) a.push(R(rd+"/сторона", rd, 6, {small:true, aux:true, g:"bug"}));
+    return {ex:"extra", nm:"Корпус", modeName:"Мёртвый жук"+(dl?" · разгрузка":""),
+      sets:a, rest:45, M:"—",
+      tip:"Лёжа на спине, руки вверх к потолку, ноги согнуты под прямым углом. Поясница прижата к полу всё время. Медленно опускаешь правую руку за голову и левую ногу к полу, возвращаешь, потом наоборот. Число — на каждую сторону. Дыши ровно: выдох на опускании. Работают те же мышцы, что в полой позиции, но в движении и без задержки дыхания."};
+  }
   if(k==="A"){
     var n=dl?2:3, sec=hollowSec(plank, w, dl, step);
     for(i=0;i<n;i++) a.push(H(sec+" сек", sec, {aux:true, g:"hollow"}));
@@ -941,12 +968,20 @@ function extraPlan(w,k,c,T){
 
   var nh=dl?2:3, rh=dl?5:(6+2*(w-1)+step);
   for(i=0;i<nh;i++) a.push(R(rh+" сгиб", rh, SPR.curl, {small:true, aux:true, g:"curl"}));
-  var sp=sidePlankSec(plank, w, dl, step);
-  for(i=0;i<2;i++) a.push(H(sp+" сек", sp*2+10, {aux:true, g:"side"}));
+  if(veinsOn()){
+    var ra2=dl?10:Math.min(20, 12+2*(w-1)+step);
+    for(i=0;i<2;i++) a.push(R(ra2+"/сторона", ra2, 4, {small:true, aux:true, g:"abd"}));
+  } else {
+    var sp=sidePlankSec(plank, w, dl, step);
+    for(i=0;i<2;i++) a.push(H(sp+" сек", sp*2+10, {aux:true, g:"side"}));
+  }
 
+  var sideTip = veinsOn()
+    ? " <b>Отведение ноги лёжа на боку</b> — нижняя нога согнута, верхняя прямая; поднимаешь её вверх на 30–40 см носком чуть вниз и медленно опускаешь. Число — на каждую сторону. Тренирует ту же среднюю ягодичную, что боковая планка, но в движении."
+    : null;
   return {ex:"extra", nm:"Задняя поверхность и бок", modeName:"Бицепс бедра"+(dl?" · разгрузка":""),
     sets:a, rest:45, M:"—",
-    tip:"<b>Сгибание ног со скольжением</b> — лёжа на спине, пятки на полотенце на гладком полу, поднимаешь таз и медленно выпрямляешь ноги, потом подтягиваешь пятки обратно, таз при этом не опускаешь. Колено держится балансом квадрицепса и бицепса бедра, а приседания тренируют только первый. <b>Боковая планка</b> — на предплечье, тело в линию, время указано на каждую сторону; она укрепляет среднюю ягодичную, из-за слабости которой колено и заваливается внутрь."};
+    tip:"<b>Сгибание ног со скольжением</b> — лёжа на спине, пятки на полотенце на гладком полу, поднимаешь таз и медленно выпрямляешь ноги, потом подтягиваешь пятки обратно, таз при этом не опускаешь. Колено держится балансом квадрицепса и бицепса бедра, а приседания тренируют только первый."+(sideTip || " <b>Боковая планка</b> — на предплечье, тело в линию, время указано на каждую сторону; она укрепляет среднюю ягодичную, из-за слабости которой колено и заваливается внутрь.")};
 }
 
 /* ── ЛИМИТ ВРЕМЕНИ ── */
@@ -1039,13 +1074,16 @@ function fitBudget(blocks){
    теста после первого цикла нет: максимумы трёх упражнений берутся из
    подходов «МАКС» за цикл, а планка и вис — отсюда.                      */
 function measurePlan(T){
-  var pull=exOn("pull");
-  var a=[P("планка", 0, {amrap:true, aux:true, small:true, g:"plank", m:"plank", dur:(T.plank||60), est:(T.plank!=null?T.plank:0)})];
-  if(pull) a.push(P("вис", 0, {amrap:true, aux:true, small:true, g:"hang", m:"hang", dur:(T.hang||30), est:(T.hang!=null?T.hang:0)}));
+  var pull=exOn("pull"), plank=!veinsOn(), a=[];
+  if(plank) a.push(P("планка", 0, {amrap:true, aux:true, small:true, g:"plank", m:"plank", dur:(T.plank||60), est:(T.plank!=null?T.plank:0)}));
+  if(pull)  a.push(P("вис", 0, {amrap:true, aux:true, small:true, g:"hang", m:"hang", dur:(T.hang||30), est:(T.hang!=null?T.hang:0)}));
+  if(!a.length) return null;
   return {ex:"measure", nm:"Замеры", modeName:"раз в цикл", sets:a, rest:120, M:"—",
-    tip:"Делай первыми, пока свежий. <b>Планка</b> — на предплечьях до первого провала таза."+
+    tip:"Делай первыми, пока свежий."+
+        (plank ? " <b>Планка</b> — на предплечьях до первого провала таза." : "")+
         (pull ? " <b>Вис</b> — на прямых руках до разжатия хвата." : "")+
-        " Нажми на кнопку и введи секунды: по ним программа пересчитает "+(pull?"корпус и вис":"корпус")+" на следующий цикл."};
+        " Нажми на кнопку и введи секунды: по ним программа пересчитает "+
+        (plank && pull ? "корпус и вис" : (plank ? "корпус" : "вис"))+" на следующий цикл."};
 }
 
 /* ── КОРОТКАЯ ВЕРСИЯ ── для дней, когда сил нет: по 2–3 подхода основной
@@ -1197,7 +1235,7 @@ function buildSession(c,w,k){
     out.blocks.push(p);
   });
   if((k==="A"||k==="C") && cycleSet(c)) out.blocks.push(extraPlan(w,k,c,T));
-  if(dl && k===DAYS[DAYS.length-1].k && cycleSet(c)) out.blocks.unshift(measurePlan(T));
+  if(dl && k===DAYS[DAYS.length-1].k && cycleSet(c)){ var mp=measurePlan(T); if(mp) out.blocks.unshift(mp); }
   applySwaps(out.blocks, S.log[out.id] && S.log[out.id].swap);
   if(short){
     out.short = true; out.fit = null;
@@ -1263,7 +1301,8 @@ function levelLines(c){
   if(T.push!=null && exOn("push")) out.push("<b>Отжимания</b> — сила от "+Math.max(1,Math.round(T.push*0.6))+", объём по "+Math.max(1,Math.round(T.push*0.55)));
   if(T.squat!=null && exOn("squat")) out.push("<b>Приседания</b> — темповые по "+Math.max(6,Math.min(15,Math.round(T.squat*0.35)))+", объём от "+Math.max(5,Math.round(T.squat*0.55)));
   var pl=(T.plank!=null?T.plank:null);
-  if(pl!=null) out.push("<b>Корпус</b> — полая позиция от "+hollowSec(pl,1,false)+" сек, боковая планка от "+sidePlankSec(pl,1,false)+" сек");
+  if(veinsOn()) out.push("<b>Корпус</b> — «мёртвый жук» и отведение ноги, в движении, без долгой статики");
+  else if(pl!=null) out.push("<b>Корпус</b> — полая позиция от "+hollowSec(pl,1,false)+" сек, боковая планка от "+sidePlankSec(pl,1,false)+" сек");
   return out;
 }
 
@@ -1812,6 +1851,8 @@ function morningHtml(){
   h+='<details class="wu"'+(MOR_OPEN?' open':'')+' ontoggle="MOR_OPEN=this.open">'+
      '<summary>Утренняя зарядка · 6 минут'+(done?' <span style="color:var(--green)">· ✓ сделана</span>':'')+'</summary>';
   var mlist = exOn("pull") ? MORNING : MORNING.filter(function(x){ return x.indexOf("турнике")<0; });
+  if(veinsOn()) mlist = mlist.map(function(x){
+    return x.indexOf("Присед с опорой")>=0 ? "<b>Подъёмы на носки</b> — держась за стену, 20 раз ритмично, наверху без задержки" : x; });
   h+='<ol><li>'+mlist.join('</li><li>')+'</li></ol>';
   h+='<div class="hint">Без усилия и без отказа: задача — разбудить суставы и спину, а не устать. Не вышло утром — сделай днём, зачтётся так же.</div>';
   h+='<button class="btn'+(done?' ghost sm':'')+'" onclick="setMorning()">'+
@@ -1834,6 +1875,59 @@ function morStrip(kind, name, list){
   });
   return '<div class="awgrp"><div class="t">'+name+'<span>'+got+' / '+list.length+'</span></div>'+
          '<div class="awrow" style="grid-template-columns:repeat('+list.length+',1fr)">'+cells+'</div></div>';
+}
+
+
+/* ═════════ 7в. КОМПЛЕКС ДЛЯ ВЕН ═════════
+   Только при включённом режиме для вен. Всё в движении: ритмичная работа
+   икроножной мышцы, ноги выше сердца, дыхание животом. Ни одного
+   удержания под нагрузкой. Отмечается по дням в S.vein.                 */
+var VEIN = [
+  "<b>Лёжа, ноги на подушке.</b> Насос стопой — носки на себя и от себя до упора, 30 раз, примерно раз в секунду",
+  "Круги стопами — по 10 в каждую сторону",
+  "Велосипед — медленно и широко, поясница прижата, 3 раза по 20 секунд",
+  "Колено к груди по очереди — по 10 на каждую ногу",
+  "Дыхание животом — 10 вдохов: вдох на 4 счёта, выдох на 6",
+  "<b>Стоя.</b> Подъёмы на носки у стены — 2 подхода по 20, наверху без задержки",
+  "Перекаты пятка — носок — 20 раз",
+  "Ходьба на месте с высоким подниманием колен — 1 минута",
+  "Мелкие прыжки на носках, низко и мягко — 2 раза по 30 секунд",
+  "<b>Финиш.</b> Ноги на стену, мышцы расслаблены — 3 минуты"
+];
+var VEIN_OPEN=false;
+function veinStreak(){
+  var m=S.vein||{}, d=today(), n=0;
+  if(!m[d]) d=addD(d,-1);
+  while(m[d]){ n++; d=addD(d,-1); }
+  return n;
+}
+function veinLast(days){
+  var m=S.vein||{}, n=0;
+  for(var i=0;i<days;i++) if(m[addD(today(),-i)]) n++;
+  return n;
+}
+function setVein(){
+  var d=selDay();
+  if(!S.vein) S.vein={};
+  if(S.vein[d]) delete S.vein[d];
+  else { S.vein[d]=1; VEIN_OPEN=false; setTimeout(sndDone, 60); }
+  save(); render();
+}
+function veinHtml(){
+  var d=selDay(), t=today(), done=!!(S.vein && S.vein[d]);
+  var st=veinStreak(), last=veinLast(14), h="";
+  h+='<details class="wu"'+(VEIN_OPEN?' open':'')+' ontoggle="VEIN_OPEN=this.open">'+
+     '<summary>Комплекс для вен · 12 минут'+(done?' <span style="color:var(--blue)">· ✓ сделан</span>':'')+'</summary>';
+  h+='<ol><li>'+VEIN.join('</li><li>')+'</li></ol>';
+  h+='<div class="hint">Лучше вечером, после работы. Днём: каждые 30–40 минут стояния или сидения — 20 подъёмов на носки или 30 «насосов» стопой, в машине тоже можно.</div>';
+  h+='<button class="btn'+(done?' ghost sm':'')+'" onclick="setVein()">'+
+     (done ? 'Снять отметку' : (d===t ? 'Выполнено' : 'Выполнено · '+fmt(d)))+'</button>';
+  h+='</details>';
+  h+='<div class="prog" style="margin-top:10px"><div class="ttl">Для вен'+
+     (st>1 ? ' · '+st+' '+dayWord(st)+' подряд' : '')+
+     '<span>'+last+' из 14 дней</span></div>'+
+     '<div class="trk"><i style="background:var(--blue);width:'+Math.round(last/14*100)+'%"></i></div></div>';
+  return h;
 }
 
 
@@ -2046,6 +2140,10 @@ function programPicker(){
   });
   return h+'</div>';
 }
+function setVeins(on){
+  S.veins = !!on;
+  save(); render();
+}
 function goToday(){ S.view=null; save(); render(); window.scrollTo(0,0); }
 function setShort(on){
   var r=currentRef(), L=logOf(r.id);
@@ -2072,9 +2170,11 @@ function saveTest(){
     o[e.key]=v;
   });
   if(!ok){ alert("Заполни все упражнения. Ноль — это тоже нормальный результат."); return; }
-  var pl=parseInt(document.getElementById("ti_plank").value, 10);
-  if(isNaN(pl) || pl<0){ alert("Заполни планку — по ней строится корпус."); return; }
-  o.plank=pl;
+  if(!veinsOn()){
+    var pl=parseInt(document.getElementById("ti_plank").value, 10);
+    if(isNaN(pl) || pl<0){ alert("Заполни планку — по ней строится корпус."); return; }
+    o.plank=pl;
+  } else if(old.plank!=null) o.plank=old.plank;
   var hel=document.getElementById("ti_hang"), hg=hel ? parseInt(hel.value, 10) : NaN;
   if(!hel && old.hang!=null) o.hang=old.hang;
   if(exOn("pull") && o.pull===0 && (isNaN(hg) || hg<0)){
@@ -2206,7 +2306,8 @@ function moodCard(){
        '<div class="dw">'+(x===t?"сег":wdShort(x))+'</div>'+
        '<div class="dn">'+x.split("-")[2]+'</div>'+
        '<div class="dot"'+(col?' style="background:'+col+'"':'')+'></div>'+
-       '<div class="mz'+((S.morning&&S.morning[x])?' on':'')+'"></div></div>';
+       '<div class="mz'+((S.morning&&S.morning[x])?' on':'')+'"></div>'+
+       (veinsOn() ? '<div class="vz'+((S.vein&&S.vein[x])?' on':'')+'"></div>' : '')+'</div>';
   });
   h+='</div><div class="mbtns">';
   MOODS.forEach(function(m){
@@ -2216,9 +2317,9 @@ function moodCard(){
        '<b style="color:'+m.c+'">'+m.v+'</b>'+m.t+'</div>';
   });
   h+='</div><div class="note">'+
-     (d===t ? "Настроение отмечай в конце дня — так честнее. Кружок — настроение, полоска под ним — зарядка."
+     (d===t ? "Настроение отмечай в конце дня — так честнее. Кружок — настроение, полоска под ним — зарядка."+(veinsOn()?" Синяя полоска — комплекс для вен.":"")
             : "Отмечаешь "+fmt(d)+". Нажми на «сег», чтобы вернуться к сегодняшнему дню.")+
-     '</div>'+morningHtml()+'</div>';
+     '</div>'+morningHtml()+(veinsOn() ? veinHtml() : '')+'</div>';
   return h;
 }
 
@@ -2263,9 +2364,9 @@ function renderToday(){
     }
     h+=programPicker();
     exOnList().forEach(function(e){ h+=tinp(e.key, e.name, mOf(s.c, e.key), "0"); });
-    h+=tinp("plank", "Планка, сек", T0.plank, "сек");
+    if(!veinsOn()) h+=tinp("plank", "Планка, сек", T0.plank, "сек");
     if(exOn("pull")) h+=tinp("hang",  "Вис на турнике, сек", T0.hang, "сек");
-    h+='<div class="note"><b>Планка</b> — на предплечьях, тело в одну линию, держишь, пока таз не начал проваливаться или задираться. По ней строится корпус.'+
+    h+='<div class="note">'+(veinsOn() ? 'Планки в тесте нет: включён режим для вен, корпус работает в движении.' : '<b>Планка</b> — на предплечьях, тело в одну линию, держишь, пока таз не начал проваливаться или задираться. По ней строится корпус.')+
        (exOn("pull") ? ' <b>Вис</b> — на прямых руках, до разжатия хвата; обязателен, только если подтягиваний ноль — по нему подбираются негативы.' : '')+
        ' Каждая тренировка собирается из этих цифр и укладывается в '+mins(CFG.session.budget)+' минут. Этот тест — единственный: дальше программа обновляет уровень сама, по подходам на максимум.</div>';
     h+='<button class="btn" onclick="saveTest()">Записать результаты</button>';
@@ -2292,6 +2393,8 @@ function renderToday(){
        '<b>'+b.nm+'</b><span class="d">'+blockDetail(b, s.c)+'</span><span class="st">'+st+'</span></li>';
   });
   h+='</ol>';
+  if(veinsOn() && s.blocks && s.blocks.length)
+    h+='<div class="note"><b>Режим для вен:</b> компрессионные гольфы на тренировку; на усилии выдох, дыхание не задерживай, особенно в подходах «МАКС». После тренировки — 3 минуты ноги на стену.</div>';
   if(s.short)
     h+='<div class="note">Короткая версия: по 2–3 подхода основной работы, без максимумов и допблока. Лучше так, чем пропуск.</div>';
   else if(s.fit && s.fit.over)
@@ -2612,6 +2715,12 @@ function renderProgress(){
 
   h+='<div class="card"><div class="eyebrow">Упражнения в программе</div>'+programPicker()+
      '<div class="hint">Выключенное упражнение пропадает из тренировок, разминки, замеров и шапки. История, счётчики и знаки за него остаются. Вернуть можно в любой момент — программа попросит текущий максимум, если его нет.</div></div>';
+
+  h+='<div class="card"><div class="eyebrow">Режим для вен</div>'+
+     '<div class="mbtns" style="grid-template-columns:repeat(2,1fr)">'+
+     '<div class="mbtn'+(veinsOn()?'':' on')+'" onclick="setVeins(0)">Выключен</div>'+
+     '<div class="mbtn'+(veinsOn()?' on':'')+'" onclick="setVeins(1)">Включён</div></div>'+
+     '<div class="hint">Для варикоза и венозной недостаточности. Убирает долгую статику: стульчик у стены → подъёмы на носки, полая позиция → «мёртвый жук», боковая планка → отведение ноги лёжа, долгий присед в зарядке → подъёмы на носки, замер планки — убран. Добавляет в карточку дня ежедневный комплекс для вен. Настройка действует только на этом телефоне. Уже начатая тренировка не изменится, следующие соберутся по-новому.</div></div>';
 
   var th=themeGet();
   h+='<div class="card"><div class="eyebrow">Оформление</div><div class="mbtns" style="grid-template-columns:repeat(3,1fr)">'+
@@ -3074,6 +3183,26 @@ function selfTest(){
       var modes = DAYS.map(function(d){ return d.map[e.key]; }).sort().join("");
       ok(modes==="ABC", e.name+": за неделю должно быть по одному дню силы, объёма и техники");
     });
+
+    /* 9ж. режим для вен: ни одной долгой статики ног и корпуса, время в лимите */
+    S = blank(); S.veins = true;
+    S.cycles[0] = {pull:3, push:18, squat:45, plank:60, hang:25};
+    for(var w6=1; w6<=CFG.cycleWeeks; w6++) DAYS.forEach(function(d){
+      var s6 = buildSession(0,w6,d.k);
+      if(s6.test) return;
+      ok(s6.secs <= CFG.session.budget, "режим для вен: тренировка длиннее лимита");
+      s6.blocks.forEach(function(b){ (b.sets||[]).forEach(function(x){
+        ok(["wall","hollow","side","plank"].indexOf(x.g)<0 && x.m!=="plank",
+           "режим для вен: осталась статика ("+b.nm+", "+x.t+")");
+      }); });
+    });
+    ok(buildSession(0,CFG.cycleWeeks,"C").blocks.some(function(b){ return b.ex==="measure"; }),
+       "режим для вен: замер виса должен остаться");
+    ok(squatPlan({mode:"A", w:2, M:45, c:1, dl:false, T:{}}).sets.some(function(x){ return x.g==="calf"; }),
+       "режим для вен: вместо стульчика должны быть подъёмы на носки");
+    S.veins = false;
+    ok(squatPlan({mode:"A", w:2, M:45, c:1, dl:false, T:{}}).sets.some(function(x){ return x.g==="wall"; }),
+       "без режима для вен стульчик должен остаться — у других пользователей программа не меняется");
 
     /* 9д. программа без подтягиваний */
     S = blank(); S.exOff = {pull:true};
